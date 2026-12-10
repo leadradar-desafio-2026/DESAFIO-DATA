@@ -1,1 +1,8 @@
+# Secretos
 .env
+
+# Datos
+*.csv
+*.parquet
+*.xlsx
+data/
