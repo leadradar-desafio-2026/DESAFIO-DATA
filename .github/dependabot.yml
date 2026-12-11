@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/api"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Europe/Madrid"
+    groups:
+      version-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      security-dependencies:
+        applies-to: security-updates
+        patterns:
+          - "*"
