@@ -1,18 +1,26 @@
 import os
-from flask import Flask, jsonify, request
 import psycopg2
 import psycopg2.extras
 import hmac
+from flask import Flask, jsonify, request, send_file
+from flask_swagger_ui import get_swaggerui_blueprint
 
 app = Flask(__name__)
+app.register_blueprint(get_swaggerui_blueprint("/docs", "/openapi.yaml"))
 API_KEY = os.environ["API_KEY"]
+
 
 if not API_KEY:
     raise RuntimeError("API_KEY esta vacia: definila en el .env")
 
+@app.get("/openapi.yaml")
+def openapi():
+    return send_file("openapi.yaml")
+
 @app.before_request
 def check_api_key():
-    if request.path == "/v1/health":
+    ruta = request.path
+    if ruta in ("/v1/health", "/openapi.yaml", "/docs") or ruta.startswith("/docs/"):
         return None
     clave_enviada = request.headers.get("X-API-Key", "")
     if not hmac.compare_digest(clave_enviada.encode(), API_KEY.encode()):
