@@ -1,0 +1,12 @@
+# Requiere Python 3.10 o superior.
+# Los scripts lo comprueban al arrancar (config.py).
+#
+# No hace falta instalar psql ni pg_dump: el backup y la
+# restauración están hechos en Python. Solo se necesita
+# acceso a un servidor PostgreSQL (local o remoto).
+#
+# Instalación:  pip install -r requirements.txt
+
+psycopg2-binary>=2.9.9
+pandas>=2.0
+python-dotenv>=1.0
