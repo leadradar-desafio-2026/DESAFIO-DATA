@@ -6,3 +6,7 @@
 *.parquet
 *.xlsx
 data/
+
+# Embudo simulado (datos sinteticos)
+!funnel/data/
+!funnel/data/embudo_sintetico.csv
