@@ -4,23 +4,22 @@ Pasos:
   1. Quita las columnas que, por cómo se calculan, repiten un dato que ya está en otra
      (explicado en la hoja "Columnas parecidas" del Excel de salida).
   2. Convierte en números las columnas que pueden servir para el modelo.
-  3. Cinco métodos eligen columnas usando solo el 80 % de las empresas. Se repite 10 veces (5 partes x 2).
+  3. Cuatro métodos eligen columnas usando solo el 80 % de las empresas. Se repite 10 veces (5 partes x 2).
   4. Mide el acierto (AUC) con el 20 % de empresas que no se usaron para elegir.
 
 Una columna la "elige un método" si la elige en al menos 6 de las 10 repeticiones para algún producto.
-La lista para el modelo son las columnas que eligen al menos 4 de los 5 métodos.
+La lista del estudio son las columnas que eligen al menos 3 de los 4 métodos. Todos usan regresión logística
+o ningún modelo: no se entrena ningún modelo de árboles.
 
-Uso:  python importancia_columnas_hornetsecurity.py gathering.xlsx -o Importancia_columnas_Hornetsecurity.xlsx
-Necesita: pip install pandas openpyxl scikit-learn shap
+Uso:  python importance.py data/Datos_empresas.xlsx -o data/Importancia_columnas.xlsx
+Necesita: pip install -r requirements.txt
 """
 import argparse
 import warnings
 
 import numpy as np
 import pandas as pd
-import shap
 from openpyxl.styles import Alignment, Font, PatternFill
-from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.feature_selection import mutual_info_classif
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -33,8 +32,13 @@ warnings.filterwarnings("ignore")
 
 UMBRAL_AUC = 0.005     # caída mínima de acierto para que una columna cuente (permutación y drop-column)
 FRECUENCIA = 0.6       # elegida en al menos 6 de las 10 repeticiones
+MIN_LISTA, MIN_AMPLIA = 3, 2  # métodos (de 4) que deben elegir una columna: lista del estudio y lista amplia
+# Las 8 columnas que usa el modelo (training.py). Son fijas: se eligieron con un estudio anterior con más
+# empresas, así que la lista de este estudio puede ser distinta.
+COLUMNAS_MODELO = ["web_proteccion_cdn_waf", "facturacion_miles_eur", "microsoft_365", "n_subdominios_certificados",
+                   "saas", "dns_proveedor", "gestion_apple", "sharepoint"]
 METODOS = {"permutacion": "Permutación", "drop_column": "Drop-column", "l1": "L1 (Lasso)",
-           "shap": "SHAP (árboles)", "info_mutua": "Información mutua"}
+           "info_mutua": "Información mutua"}
 # Productos con suficientes empresas que ya lo tienen. Concienciación (pocas empresas) solo se usa para medir.
 FIABLES = ["seguridad_correo", "herramienta_dmarc", "cliente_grupo", "alguna_proteccion"]
 NOMBRE_PRODUCTO = {"seguridad_correo": "Filtro de correo (365 Total Protection / Spam and Malware Protection)",
@@ -119,7 +123,7 @@ SE_DEJAN = [
     ("dns_proveedor", "web_proteccion_cdn_waf", "Cloudflare da DNS y también protección de la web.",
      "Son servicios distintos: hay empresas con uno y sin el otro."),
     ("empleados", "facturacion_miles_eur", "Las dos miden el tamaño de la empresa.",
-     "Se parecen poco en tus datos, porque la mayoría de las empresas tiene un número de empleados parecido."),
+     "Se parecen poco en los datos, porque la mayoría de las empresas tiene un número de empleados parecido."),
 ]
 
 # ---------------------------------------------------------------------------------------------------------
@@ -127,11 +131,10 @@ SE_DEJAN = [
 # ---------------------------------------------------------------------------------------------------------
 IDENTIFICADOR = "Identifica a la empresa; no dice nada de lo que necesita."
 NO_SE_USAN = {
-    "dominio": IDENTIFICADOR, "empresa": IDENTIFICADOR, "nif": IDENTIFICADOR,
+    "dominio": IDENTIFICADOR, "empresa": IDENTIFICADOR,
     "otras_empresas_mismo_dominio": IDENTIFICADOR,
     "web": "Es una dirección de internet.", "certificaciones_url": "Es una dirección de internet.",
     "empleo_url": "Es una dirección de internet.",
-    "ano_datos": "Año de las cuentas de SABI: es un dato de control.",
     "estado_dns": "Dato de control: solo se estudian las empresas con estado_dns = ok.",
     "errores": "Dato de control.",
     "correo_filtro": "Es una respuesta (lo que se quiere predecir): no puede usarse como entrada.",
@@ -238,7 +241,7 @@ def respuestas(r):
 
 
 # ---------------------------------------------------------------------------------------------------------
-# 4. Cuánto se parecen, medido en tus datos
+# 4. Cuánto se parecen, medido en los datos
 # ---------------------------------------------------------------------------------------------------------
 def cuanto_coinciden(r):
     n = len(r)
@@ -313,7 +316,7 @@ def cuanto_coinciden(r):
 
 
 # ---------------------------------------------------------------------------------------------------------
-# 5. Los cinco métodos (cada uno recibe solo el 80 % de entrenamiento y devuelve las columnas que elige)
+# 5. Los cuatro métodos (cada uno recibe solo el 80 % de entrenamiento y devuelve las columnas que elige)
 # ---------------------------------------------------------------------------------------------------------
 def modelo():
     """Regresión logística con imputación de vacíos (y aviso de vacío) y variables en la misma escala."""
@@ -393,32 +396,6 @@ def l1(v, cols, y, semilla, n_sub=50):
     return veces.index[veces >= FRECUENCIA].tolist()
 
 
-def shap_sombras(v, cols, y, semilla, pliegues=5):
-    """Modelo de árboles con una copia desordenada de cada columna ("sombra", no puede predecir nada).
-    SHAP se mide en empresas no vistas: elegida si pesa más que la mejor sombra en al menos 3 de 5 partes."""
-    X = matriz(v, cols)
-    rng = np.random.default_rng(semilla)
-    S = pd.DataFrame(index=X.index)
-    for c in cols:
-        orden = rng.permutation(len(X))
-        for k in v[c].columns:
-            S["sombra__" + k] = X[k].to_numpy()[orden]
-    XX = pd.concat([X, S], axis=1)
-    pos = {c: [XX.columns.get_loc(k) for k in v[c].columns] for c in cols}
-    pos_s = {c: [XX.columns.get_loc("sombra__" + k) for k in v[c].columns] for c in cols}
-    yy = y.to_numpy()
-    gana = pd.Series(0.0, index=cols)
-    for tr, te in StratifiedKFold(pliegues, shuffle=True, random_state=200 + semilla).split(XX, yy):
-        m = HistGradientBoostingClassifier(max_depth=3, learning_rate=0.05, max_iter=200, l2_regularization=1.0,
-                                           early_stopping=False, random_state=semilla).fit(XX.iloc[tr], yy[tr])
-        sv = shap.TreeExplainer(m).shap_values(XX.iloc[te])
-        sv = sv[1] if isinstance(sv, list) else sv
-        real = pd.Series({c: np.abs(sv[:, pos[c]].sum(1)).mean() for c in cols})
-        mejor_sombra = max(np.abs(sv[:, pos_s[c]].sum(1)).mean() for c in cols)
-        gana += (real > mejor_sombra).astype(float) / pliegues
-    return gana.index[gana >= FRECUENCIA].tolist()
-
-
 def info_mutua(v, cols, y, semilla, n_perm=100, alfa=0.05):
     """Relación de cada columna con la respuesta, sin modelo. Se compara con la misma columna frente a la
     respuesta desordenada 100 veces: elegida si solo la supera el azar menos del 5 % de las veces."""
@@ -441,34 +418,30 @@ def info_mutua(v, cols, y, semilla, n_perm=100, alfa=0.05):
     return elegidas
 
 
-FUNCIONES = {"permutacion": permutacion, "drop_column": drop_column, "l1": l1,
-             "shap": shap_sombras, "info_mutua": info_mutua}
+FUNCIONES = {"permutacion": permutacion, "drop_column": drop_column, "l1": l1, "info_mutua": info_mutua}
 
 EXPLICACION_METODOS = [
     ("Permutación", "Desordena la columna en empresas que el modelo no ha visto y mide cuánto baja el acierto.",
-     "Otro chat: 10 pruebas por columna.",
-     "En este chat hacía 5. Con más pruebas, la medida tiene menos error y es más fácil distinguir una columna "
-     "útil del azar."),
+     "10 pruebas por columna.",
+     "Con más pruebas, la medida tiene menos error y es más fácil distinguir una columna útil del azar."),
     ("Drop-column", "Quita la columna, vuelve a entrenar el modelo y mide cuánto baja el acierto.",
-     "Otro chat: 10 pruebas por columna.", "Mismo motivo que en la permutación."),
+     "10 pruebas por columna.", "Mismo motivo que en la permutación."),
     ("L1 (Lasso)", "Regresión que pone a cero las columnas poco útiles. Se repite en 50 mitades de las empresas.",
-     "Otro chat: la fuerza de la penalización se elige probando 8 valores.",
-     "En este chat era fija y muy fuerte, y ponía a cero columnas que sí ayudan."),
-    ("SHAP (árboles)", "Mide cuánto pesa cada columna en un modelo de árboles y la compara con copias "
-     "desordenadas que no pueden predecir nada (idea de Boruta).",
-     "Otro chat: el peso se mide en empresas que el modelo no ha visto.",
-     "En este chat se medía con las mismas empresas del entrenamiento, y eso exagera el peso de las columnas "
-     "numéricas, como la facturación."),
+     "La fuerza de la penalización se elige probando 8 valores.",
+     "Una penalización fija y muy fuerte pondría a cero columnas que sí ayudan."),
     ("Información mutua", "Relación de cada columna con la respuesta, una a una y sin modelo.",
-     "Otro chat: cada columna se compara con su propia versión al azar, 100 veces.",
-     "En este chat se comparaba con la mejor de todas las columnas, solo 10 veces, y eso castigaba a las "
-     "columnas de sí/no frente a las numéricas."),
+     "Cada columna se compara con su propia versión al azar, 100 veces.",
+     "Compararla con la mejor de todas las columnas castigaría a las columnas de sí/no frente a las numéricas."),
     ("Criterio común", "Cada método elige con el 80 % de las empresas, 10 veces. Una columna la elige un método "
-     "si sale en al menos 6 de las 10 veces para algún producto. Lista final: columnas elegidas por 4 o más métodos.",
-     "Igual en los dos chats.", "Así nunca se mide el acierto con las mismas empresas que se usaron para elegir."),
-    ("De este chat", "Antes de empezar se quitan las columnas parecidas por definición (hoja 'Columnas parecidas') "
-     "y se limpia saas. Se usan las columnas nuevas (sharepoint, certificaciones, ofertas de empleo...).",
-     "Este chat.", "Columnas repetidas reparten el mérito entre ellas y confunden a los métodos."),
+     "si sale en al menos 6 de las 10 veces para algún producto. Lista final: columnas elegidas por 3 o más de los 4 "
+     "métodos. No se usa ningún modelo de árboles.",
+     "Se elige con el 80 % de las empresas y el acierto se mide con el 20 % restante.",
+     "Así nunca se mide el acierto con las mismas empresas que se usaron para elegir."),
+    ("Preparación de las columnas", "Antes de empezar se quitan las columnas parecidas por definición (hoja "
+     "'Columnas parecidas') y se limpia saas. Se usan todas las columnas del Excel de datos, como sharepoint, "
+     "certificaciones u ofertas de empleo.",
+     "Columnas parecidas quitadas antes de aplicar los métodos.",
+     "Columnas repetidas reparten el mérito entre ellas y confunden a los métodos."),
 ]
 
 
@@ -510,8 +483,8 @@ def cabecera(ws, fila):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("excel", help="Excel de datos (hoja 'Datos') generado con datos_empresas_hornetsecurity.py")
-    ap.add_argument("-o", "--salida", default="Importancia_columnas_Hornetsecurity.xlsx")
+    ap.add_argument("excel", help="Excel de datos (hoja 'Datos') generado con gathering.py")
+    ap.add_argument("-o", "--salida", default="data/Importancia_columnas.xlsx")
     a = ap.parse_args()
 
     original = pd.read_excel(a.excel, sheet_name="Datos", dtype=str).fillna("")
@@ -542,8 +515,8 @@ def main():
     elige = pd.DataFrame({METODOS[m]: frec[m].max(axis=1) >= FRECUENCIA for m in METODOS})
     elige["nº de métodos"] = elige.sum(axis=1)
     elige = elige.sort_values("nº de métodos", ascending=False, kind="stable")
-    final4 = elige.index[elige["nº de métodos"] >= 4].tolist()
-    final3 = elige.index[elige["nº de métodos"] >= 3].tolist()
+    final4 = elige.index[elige["nº de métodos"] >= MIN_LISTA].tolist()
+    final3 = elige.index[elige["nº de métodos"] >= MIN_AMPLIA].tolist()
 
     def votos(p, minimo):
         n = pd.Series(0, index=todas)
@@ -554,8 +527,8 @@ def main():
     v_antes = variables(r0, quitar_parecidas=False)
     listas = [("Todas las columnas, sin quitar las parecidas", v_antes, lambda p: set(v_antes)),
               ("Todas las candidatas (ya sin parecidas)", v, lambda p: set(todas)),
-              ("Elegidas por 3 o más métodos", v, lambda p: votos(p, 3)),
-              ("Elegidas por 4 o más métodos", v, lambda p: votos(p, 4))]
+              (f"Elegidas por {MIN_AMPLIA} o más métodos", v, lambda p: votos(p, MIN_AMPLIA)),
+              (f"Elegidas por {MIN_LISTA} o más métodos", v, lambda p: votos(p, MIN_LISTA))]
     filas = []
     for nombre, vv, f in listas:
         n, auc = acierto(vv, ys, parts, f)
@@ -563,16 +536,16 @@ def main():
                       **{NOMBRE_PRODUCTO[o]: auc[o] for o in ys}})
     tabla_auc = pd.DataFrame(filas)
     print("\n", tabla_auc.to_string(index=False))
-    print("\nElegidas por 4 o más métodos:", final4)
+    print(f"\nElegidas por {MIN_LISTA} o más métodos:", final4)
 
     # ---- Hojas explicativas
     medida = cuanto_coinciden(r0)
     parecidas = pd.DataFrame(
         [{"columna": q, "se parece a": k, "decisión": "se quita", "por qué se parecen": pq,
-          "cuánto coinciden en tus datos": medida.get(q, ""), "por qué se queda la otra": pk}
+          "cuánto coinciden en los datos": medida.get(q, ""), "por qué se queda la otra": pk}
          for q, k, pq, pk in PARECIDAS] +
         [{"columna": q, "se parece a": k, "decisión": "se dejan las dos", "por qué se parecen": pq,
-          "cuánto coinciden en tus datos": medida.get(q, ""), "por qué se queda la otra": pk}
+          "cuánto coinciden en los datos": medida.get(q, ""), "por qué se queda la otra": pk}
          for q, k, pq, pk in SE_DEJAN]).rename(columns={"por qué se queda la otra": "por qué se queda la otra / por qué se dejan las dos"})
     reglas = pd.DataFrame({"cómo se ha decidido": [
         "1. Se quita una columna solo si, por cómo se calcula, repite un dato que ya está en otra: sale del mismo "
@@ -581,7 +554,7 @@ def main():
         "las dos y deciden los métodos.",
         "3. De cada pareja se queda la que tiene dato para más empresas o más detalle, la más cercana a los "
         "productos, o la original de la que sale la otra.",
-        "4. Cada decisión se comprueba con tus datos (columna 'cuánto coinciden en tus datos')."]})
+        "4. Cada decisión se comprueba con los datos (columna 'cuánto coinciden en los datos')."]})
 
     por_columna = []
     motivo_quitada = {q: f"Se quita: es parecida por definición a {k} (hoja 'Columnas parecidas')."
@@ -589,7 +562,7 @@ def main():
     for c in original.columns:
         if c in todas:
             uso = "candidata"
-            motivo = CONDICIONADAS.get(c, "Se estudia con los 5 métodos.")
+            motivo = CONDICIONADAS.get(c, "Se estudia con los 4 métodos.")
             if c == "saas":
                 motivo = "Se estudia, contando solo herramientas que no son de Microsoft, Google ni Apple."
         elif c in motivo_quitada:
@@ -600,7 +573,8 @@ def main():
             uso, motivo = "no se usa", "No varía entre empresas."
         n_met = int(elige.loc[c, "nº de métodos"]) if c in todas else ""
         por_columna.append({"columna": c, "uso": uso, "motivo": motivo, "nº de métodos que la eligen": n_met,
-                            "en la lista para el modelo": "sí" if c in final4 else ""})
+                            "en la lista del estudio": "sí" if c in final4 else "",
+                            "la usa el modelo": "sí" if c in COLUMNAS_MODELO else ""})
     por_columna = pd.DataFrame(por_columna)
 
     resumen = pd.DataFrame(
@@ -610,8 +584,10 @@ def main():
                                      "de Microsoft, Google y Apple"),
          ("No se usan por otros motivos", int((por_columna["uso"] == "no se usa").sum())),
          ("Candidatas estudiadas", len(todas)),
-         ("Lista para el modelo (4 o más métodos)", ", ".join(final4)),
-         ("Lista amplia (3 o más métodos)", ", ".join(final3))] +
+         (f"Lista que elige el estudio ({MIN_LISTA} o más de 4 métodos)", ", ".join(final4)),
+         ("Columnas que usa el modelo (fijas, elegidas con un estudio anterior con más empresas)",
+          ", ".join(COLUMNAS_MODELO)),
+         (f"Lista amplia ({MIN_AMPLIA} o más de 4 métodos)", ", ".join(final3))] +
         [(f"Se puede predecir: {NOMBRE_PRODUCTO[o]}", f"{int(y.sum())} empresas ya lo tienen") for o, y in ys.items()] +
         [("No se puede predecir: 365 Total Backup, 365 Permission Manager y VM Backup",
           "Desde fuera no se ve quién los tiene, así que no hay con qué entrenar. Se pueden usar reglas con "

@@ -1,0 +1,30 @@
+# Postgres y la API con el modelo. Usa el .env y el db/init.sql de la raíz del repo.
+# Desde la raíz:  docker compose -f mejoras/docker-compose.yml up -d --build
+services:
+  db:
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    image: postgres:16
+    env_file: ../.env
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ../db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: ..
+      dockerfile: mejoras/Dockerfile
+    env_file: ../.env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

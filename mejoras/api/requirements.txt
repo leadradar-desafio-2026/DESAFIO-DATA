@@ -1,0 +1,11 @@
+Flask==3.1.3
+psycopg2-binary==2.9.10
+flask-swagger-ui==5.36.0
+# El modelo (mejoras/models/ y el código de la raíz del repo). scikit-learn tiene que ser la versión con la que se guardó el modelo
+pandas==3.0.5
+numpy==2.5.3
+scikit-learn==1.9.1
+scipy==1.18.1
+joblib==1.6.0
+dnspython==2.9.2
+requests==2.34.2

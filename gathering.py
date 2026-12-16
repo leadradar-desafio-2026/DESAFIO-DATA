@@ -1,31 +1,35 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
 gathering.py
 ================================
-A partir de datos recopilados en https://empresite.eleconomista.es/,
-recoge para cada empresa información pública.
+A partir de la muestra inicial de empresas (muestra_inicial.xlsx), recoge para cada empresa la información pública que indica,
+directa o indirectamente, si puede necesitar los productos de Hornetsecurity (protección del correo,
+DMARC, copias de seguridad y permisos de Microsoft 365, concienciación y copias de máquinas virtuales).
+
+Solo genera datos: no puntúa, no recomienda y no calcula probabilidades.
 
 Fuentes (todas públicas, consultas pasivas):
-  1. https://empresite.eleconomista.es/: empresa, sector, tamaño, grupo y web. Solo empresas activas con web.
+  1. Muestra inicial (hoja 'Muestra inicial'): empresa, sector, tamaño, grupo y web. Solo empresas activas con web.
   2. DNS de su dominio: registros que la propia empresa publica (correo, SPF, DMARC, DKIM y unos pocos
      subdominios típicos de Microsoft, correo propio, acceso remoto e inicio de sesión).
   3. Microsoft: sus páginas públicas de inicio de sesión dicen si el dominio usa Microsoft 365.
   4. Su web oficial: la página de inicio y, como mucho, 10 páginas más (certificaciones y ofertas de empleo),
-     sin entrar en LinkedIn, InfoJobs ni otros portales.
+     despacio, respetando robots.txt y sin entrar en LinkedIn, InfoJobs ni otros portales.
   5. Certificate Transparency (crt.sh): registro público de los certificados web emitidos para su dominio.
   6. Red de cada IP (servicio público de Team Cymru, con datos de los registros oficiales de internet):
      para distinguir servidores propios de la nube.
 
-Uso ético: no escanea puertos, no prueba contraseñas, no recoge datos de personas.
-Guarda cada respuesta (.cache_dominios) para no repetir consultas.
+Uso ético: no escanea puertos, no prueba contraseñas, no recoge datos de personas, se identifica como proyecto
+educativo, va despacio y guarda cada respuesta (.cache_dominios) para no repetir consultas.
 
 Uso
 ---
-    pip install dnspython requests pandas openpyxl
-    python datos_empresas_hornetsecurity.py data.xlsx
-    python datos_empresas_hornetsecurity.py "data.xlsx" -o Datos_empresas.xlsx
-    python datos_empresas_hornetsecurity.py data.xlsx --solo-excel     # sin consultar nada (caché)
-    python datos_empresas_hornetsecurity.py data.xlsx --limit 20       # prueba rápida
-    python datos_empresas_hornetsecurity.py data.xlsx --no-crtsh       # sin crt.sh (lo más lento)
+    pip install -r requirements.txt
+    python gathering.py data/muestra_inicial.xlsx -o data/Datos_empresas.xlsx
+    python gathering.py data/muestra_inicial.xlsx --solo-excel -o data/Datos_empresas.xlsx   # sin consultar nada (caché)
+    python gathering.py data/muestra_inicial.xlsx --limit 20                                 # prueba rápida
+    python gathering.py data/muestra_inicial.xlsx --no-crtsh                                 # sin crt.sh (lo más lento)
 
 Si lo paras (Ctrl+C), al volver a lanzarlo continúa donde lo dejó. Salida: Excel con las hojas Datos y Leyenda.
 """
@@ -1015,7 +1019,7 @@ def collect_subs(domain, R, crt):
 #   - m365_extra: nombre del tenant (xxx.onmicrosoft.com) y si tiene SharePoint / OneDrive
 #   - parecidos:  dominios parecidos registrados por otros (imitaciones para phishing)
 #   - web_extra:  certificaciones (ISO 27001, ENS...) y ofertas de empleo de su propia web
-#   - NIS2 / DORA según el sector (CNAE de SABI)
+#   - NIS2 / DORA según el sector (CNAE de la muestra inicial)
 #   - opcional (--ransomware): víctimas de ransomware publicadas (ransomware.live)
 # --------------------------------------------------------------------------------------
 SUFIJOS_DOBLES = {"com.es", "org.es", "nom.es", "gob.es", "edu.es", "co.uk", "com.mx", "com.ar", "com.br",
@@ -1267,7 +1271,7 @@ def collect_web_extra(domain, W):
             "empleo_backup": bool(re.search(r"copias? de seguridad|\bbackups?\b|\brespaldos?\b", emp)),
             "certificaciones": certs, "certificaciones_url": cert_url}
 
-# ---- NIS2 y DORA según el sector (CNAE 2009 de SABI). Aproximación: la ley española aún está en trámite.
+# ---- NIS2 y DORA según el sector (CNAE 2009 de la muestra inicial). Aproximación: la ley española aún está en trámite.
 NIS2_SECTORES = [
     (("351", "352", "353"), "Energía", "I"),
     (("0610", "0620", "1920", "4950"), "Energía (petróleo y gas)", "I"),
@@ -1759,52 +1763,29 @@ CNAE_SECTIONS = [((1, 3), "Agricultura, ganadería y pesca"), ((5, 9), "Industri
                  ((84, 84), "Administración pública"), ((85, 85), "Educación"),
                  ((86, 88), "Sanidad y servicios sociales"), ((90, 93), "Ocio y cultura"),
                  ((94, 96), "Otros servicios"), ((97, 99), "Otros")]
-INDEPENDENCIA = {"A": "independiente (ningún accionista con más del 25 %)",
-                 "B": "sin dueño mayoritario (algún accionista con 25-50 %)",
-                 "C": "controlada indirectamente por otra empresa (más del 50 %)",
-                 "D": "filial (otra empresa tiene más del 50 %)",
-                 "U": "desconocido"}
+# Columnas de la muestra inicial (hoja "Muestra inicial") y el nombre con el que se usan aquí
+COLUMNAS_MUESTRA = {"nombre": "Nombre", "web": "Web", "estado": "Estado", "forma": "Forma jurídica",
+                    "provincia": "Provincia", "comunidad": "Comunidad autónoma", "cnae": "Código CNAE",
+                    "cnae_txt": "Actividad", "empleados": "Empleados", "ingresos": "Facturación (miles de euros)",
+                    "grupo_entero": "Cuentas del grupo entero",  # sí / no
+                    "independencia": "Independencia",  # independiente / filial / desconocida
+                    "matriz": "Matriz del grupo", "pais_matriz": "País de la matriz"}
 
 
-def _excel_date(v):
-    try:
-        f = float(v)
-        return pd.Timestamp("1899-12-30") + pd.Timedelta(days=f) if f > 0 else None
-    except (TypeError, ValueError):
-        try:
-            return pd.to_datetime(v, dayfirst=True)
-        except Exception:
-            return None
-
-
-def load_sabi(path):
-    """Lee la exportación de SABI (hoja Resultados) y la indexa por dominio web."""
-    df = pd.read_excel(path, sheet_name="Resultados")
-    df = df.drop(columns=[c for c in df.columns if str(c).startswith("Unnamed")])
-    df.columns = [re.sub(r"\s+", " ", str(c)).strip() for c in df.columns]
-
-    def col(*keys):
-        for c in df.columns:
-            if all(k.lower() in c.lower() for k in keys):
-                return c
-        return None
-
-    C = {"nombre": col("Nombre"), "nif": col("NIF"), "localidad": col("Localidad"),
-         "consolidacion": col("consolidación"), "ultimo_ano": col("Ultimo año"),
-         "ingresos": col("Ingresos de explotación"), "provincia": col("Provincia"),
-         "comunidad": col("Comunidad"), "web": col("web"), "estado": col("Estado"),
-         "cnae": col("Código primario CNAE"), "cnae_txt": col("Literal", "CNAE"),
-         "empleados": col("empleados"), "guo": col("GUO", "Nombre"), "guo_pais": col("GUO", "País"),
-         "indep": col("Independencia"), "constitucion": col("constitución"), "forma": col("Forma jurídica")}
+def cargar_excel(path):
+    """Lee la muestra inicial (hoja 'Muestra inicial') y la indexa por dominio web."""
+    df = pd.read_excel(path, sheet_name="Muestra inicial", dtype={"Código CNAE": str})
+    faltan = [c for c in COLUMNAS_MUESTRA.values() if c not in df.columns]
+    if faltan:
+        sys.exit(f"A la muestra inicial {path} le faltan estas columnas: {faltan}")
     out = {}
     for _, r in df.iterrows():
-        estado = str(r.get(C["estado"]) or "") if C["estado"] else ""
-        if estado and not estado.lower().startswith("activa"):
+        rec = {k: (None if pd.isna(r[c]) else r[c]) for k, c in COLUMNAS_MUESTRA.items()}
+        if rec["estado"] and not str(rec["estado"]).lower().startswith("activa"):
             continue  # solo empresas activas
-        d = normalize_domain(r.get(C["web"])) if isinstance(r.get(C["web"]), str) else None
+        d = normalize_domain(rec["web"]) if isinstance(rec["web"], str) else None
         if not d:
             continue
-        rec = {k: (None if (C[k] is None or pd.isna(r.get(C[k]))) else r.get(C[k])) for k in C}
         if d in out:
             out[d]["_otras"].append(str(rec["nombre"]))
         else:
@@ -1813,37 +1794,37 @@ def load_sabi(path):
     return out
 
 
-def cargar_sabis(patrones):
-    """Una o varias exportaciones de SABI (se admiten comodines: SABI_Export_*.xlsx). Devuelve
+def cargar_excels(patrones):
+    """Una o varias muestras iniciales (se admiten comodines: muestra*.xlsx). Devuelve
     ({dominio: datos de la empresa}, [archivos leídos]). Si un dominio sale en varias, se queda la primera."""
     import glob
     archivos = []
     for p in patrones:
         encontrados = sorted(glob.glob(p)) or ([p] if Path(p).exists() else [])
         if not encontrados:
-            sys.exit(f"No encuentro la exportación de SABI: {p}")
+            sys.exit(f"No encuentro la muestra inicial: {p}")
         archivos += [f for f in encontrados if not Path(f).name.startswith("~$") and f not in archivos]
-    sabi = {}
+    empresas = {}
     for f in archivos:
-        for d, rec in load_sabi(f).items():
-            if d in sabi:
-                sabi[d]["_otras"] += [str(rec["nombre"])] + rec["_otras"]
+        for d, rec in cargar_excel(f).items():
+            if d in empresas:
+                empresas[d]["_otras"] += [str(rec["nombre"])] + rec["_otras"]
             else:
-                sabi[d] = rec
-    print(f"SABI: {len(archivos)} exportación(es), {len(sabi)} dominios web de empresas activas")
-    return sabi, archivos
+                empresas[d] = rec
+    print(f"Muestra inicial: {len(archivos)} archivo(s), {len(empresas)} dominios web de empresas activas")
+    return empresas, archivos
 
 
-def apply_sabi(rows, sabi):
-    """Añade a cada fila los datos de SABI de su dominio (o de un subdominio suyo)."""
+def aplicar_excel(rows, empresas):
+    """Añade a cada fila los datos de la muestra inicial de su dominio (o de un subdominio suyo)."""
     by_parent = {}
-    for d, rec in sabi.items():
+    for d, rec in empresas.items():
         parts = d.split(".")
         for i in range(1, max(len(parts) - 1, 1)):
             by_parent.setdefault(".".join(parts[i:]), rec)
     n = 0
     for row in rows:
-        rec = sabi.get(row["dominio"]) or by_parent.get(row["dominio"])
+        rec = empresas.get(row["dominio"]) or by_parent.get(row["dominio"])
         if not rec:
             row["empresa"] = ""
             continue
@@ -1855,52 +1836,41 @@ def apply_sabi(rows, sabi):
         except (TypeError, ValueError):
             pass
         sector = next((name for (a, b), name in CNAE_SECTIONS if div is not None and a <= div <= b), "")
-        indep = str(rec.get("indep") or "").strip()
-        letra = indep[:1].upper() if indep else "U"
-        guo, pais = (rec.get("guo") or ""), (rec.get("guo_pais") or "")
-        if pais.lower() in ("n.d.", "nd", "-"):
-            pais = ""
-        consolidado = str(rec.get("consolidacion") or "").upper().startswith("C")
+        independencia = str(rec.get("independencia") or "").strip().lower()
+        matriz, pais = (rec.get("matriz") or ""), (rec.get("pais_matriz") or "")
+        consolidado = str(rec.get("grupo_entero") or "").strip().lower() == "sí"
         empleados = rec.get("empleados")
         try:
             empleados = int(float(empleados))
         except (TypeError, ValueError):
             empleados = None
-        if letra in ("C", "D") and pais and pais != "ES":
-            grupo = f"sí, filial de grupo extranjero ({guo}, {pais})"
-        elif letra in ("C", "D"):
-            grupo = f"sí, filial de grupo español ({guo})" if guo else "sí, filial"
+        if independencia == "filial" and pais and pais != "ES":
+            grupo = f"sí, filial de grupo extranjero ({matriz}, {pais})"
+        elif independencia == "filial":
+            grupo = f"sí, filial de grupo español ({matriz})" if matriz else "sí, filial"
         elif consolidado and empleados and empleados >= 1000:
             grupo = "sí, cabecera de un grupo"
-        elif letra in ("A", "B"):
+        elif independencia == "independiente":
             grupo = "no, independiente"
         else:
             grupo = "desconocido"
-        fc = _excel_date(rec.get("constitucion"))
-        ua = _excel_date(rec.get("ultimo_ano"))
         try:
             ingresos = round(float(rec.get("ingresos")))
         except (TypeError, ValueError):
             ingresos = None
         row.update({
             "empresa": rec.get("nombre") or "",
-            "nif": rec.get("nif") or "",
             "sector": sector,
             "cnae": str(int(float(cnae))).zfill(4) if div is not None else "",
             "actividad": rec.get("cnae_txt") or "",
             "provincia": rec.get("provincia") or "",
             "comunidad_autonoma": rec.get("comunidad") or "",
-            "localidad": rec.get("localidad") or "",
             "facturacion_miles_eur": ingresos,
             "empleados": empleados,
             "datos_del_grupo_entero": "sí" if consolidado else "no",
-            "ano_datos": ua.year if ua is not None else "",
             "pertenece_a_grupo": grupo,
-            "matriz_global": guo,
+            "matriz_global": matriz,
             "pais_matriz": pais,
-            "independencia": INDEPENDENCIA.get(letra, "desconocido"),
-            "fecha_constitucion": fc.date().isoformat() if fc is not None else "",
-            "antiguedad_anos": (pd.Timestamp.now().year - fc.year) if fc is not None else "",
             "forma_juridica": rec.get("forma") or "",
             "otras_empresas_mismo_dominio": "; ".join(rec["_otras"][:5]),
         })
@@ -1930,30 +1900,28 @@ def make_resolver(args):
 # --------------------------------------------------------------------------------------
 # (columna, qué es, productos de Hornetsecurity con los que tiene que ver, fuente)
 COLUMNAS = [
-    ("dominio", "Dominio de la web de la empresa en SABI.", "", "SABI"),
-    ("empresa", "Nombre de la empresa.", "", "SABI"),
-    ("nif", "NIF.", "", "SABI"),
-    ("otras_empresas_mismo_dominio", "Otras empresas de SABI con la misma web.", "", "SABI"),
-    ("sector", "Sector (sección CNAE).", "Todos", "SABI"),
-    ("cnae", "Código CNAE 2009.", "Todos", "SABI"),
-    ("actividad", "Actividad.", "Todos", "SABI"),
-    ("provincia", "Provincia.", "", "SABI"),
-    ("comunidad_autonoma", "Comunidad autónoma.", "", "SABI"),
-    ("empleados", "Empleados del último año disponible.", "Todos (tamaño)", "SABI"),
-    ("facturacion_miles_eur", "Ingresos de explotación, en miles de euros.", "Todos (tamaño)", "SABI"),
-    ("datos_del_grupo_entero", "sí = las cifras son de todo el grupo.", "", "SABI"),
-    ("ano_datos", "Año de las cifras.", "", "SABI"),
+    ("dominio", "Dominio de la web de la empresa en la muestra inicial.", "", "Muestra inicial"),
+    ("empresa", "Nombre de la empresa.", "", "Muestra inicial"),
+    ("otras_empresas_mismo_dominio", "Otras empresas de la muestra inicial con la misma web.", "", "Muestra inicial"),
+    ("sector", "Sector (sección CNAE).", "Todos", "Muestra inicial"),
+    ("cnae", "Código CNAE 2009.", "Todos", "Muestra inicial"),
+    ("actividad", "Actividad.", "Todos", "Muestra inicial"),
+    ("provincia", "Provincia.", "", "Muestra inicial"),
+    ("comunidad_autonoma", "Comunidad autónoma.", "", "Muestra inicial"),
+    ("empleados", "Empleados del último año disponible.", "Todos (tamaño)", "Muestra inicial"),
+    ("facturacion_miles_eur", "Ingresos de explotación, en miles de euros.", "Todos (tamaño)", "Muestra inicial"),
+    ("datos_del_grupo_entero", "sí = las cifras son de todo el grupo.", "", "Muestra inicial"),
     ("pertenece_a_grupo", "Filial de un grupo español o extranjero, cabecera de grupo o independiente. En las filiales "
-     "la informática suele decidirse en la central.", "Todos", "SABI"),
-    ("matriz_global", "Matriz última del grupo.", "Todos", "SABI"),
-    ("pais_matriz", "País de la matriz.", "Todos", "SABI"),
-    ("forma_juridica", "Forma jurídica.", "", "SABI"),
+     "la informática suele decidirse en la central.", "Todos", "Muestra inicial"),
+    ("matriz_global", "Matriz última del grupo.", "Todos", "Muestra inicial"),
+    ("pais_matriz", "País de la matriz.", "Todos", "Muestra inicial"),
+    ("forma_juridica", "Forma jurídica.", "", "Muestra inicial"),
     ("nis2", "Según su sector (CNAE) y tamaño: esencial, importante o no. NIS2 obliga a formar a la plantilla y a tener "
      "copias de seguridad. España aún no ha aprobado la ley que la aplica: es una obligación que llega. Aproximado.",
-     "Security Awareness Service, backups", "SABI (CNAE) + Directiva NIS2"),
-    ("nis2_sector", "Sector NIS2 y anexo (I o II).", "Security Awareness Service, backups", "SABI (CNAE) + Directiva NIS2"),
+     "Security Awareness Service, backups", "Muestra inicial (CNAE) + Directiva NIS2"),
+    ("nis2_sector", "Sector NIS2 y anexo (I o II).", "Security Awareness Service, backups", "Muestra inicial (CNAE) + Directiva NIS2"),
     ("dora", "sí = sector financiero: le aplica el reglamento europeo DORA de resiliencia digital.",
-     "Security Awareness Service, backups", "SABI (CNAE) + Reglamento DORA"),
+     "Security Awareness Service, backups", "Muestra inicial (CNAE) + Reglamento DORA"),
     ("correo_plataforma", "Dónde están los buzones: Microsoft 365, Google Workspace, hosting, servidor propio...",
      "365 Total Protection / Spam and Malware Protection", "DNS (MX, SPF)"),
     ("correo_filtro", "Filtro de correo de otra empresa delante de los buzones (Proofpoint, Mimecast...). "
@@ -2017,8 +1985,8 @@ COLUMNAS = [
     ("errores", "Fuentes que fallaron (se reintentan al relanzar el script).", "", ""),
 ]
 AVISOS = [
-    ("SABI", "Licencia académica de la UCM: solo para fines educativos (proyecto del bootcamp). No se puede ceder a "
-             "terceros ni usar con fines comerciales."),
+    ("Muestra inicial", "Licencia académica: solo para fines educativos (proyecto del bootcamp). No se puede ceder a "
+                        "terceros ni usar con fines comerciales."),
     ("Fuentes", "Solo información pública: DNS que publica cada empresa, páginas públicas de Microsoft, su web "
                 "oficial (respetando robots.txt) y registros públicos de certificados. Nada de datos de personas."),
 ]
@@ -2076,9 +2044,8 @@ STAGES = ("dns", "dns_extra", "microsoft", "m365_extra", "web", "web_extra", "cr
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Datos públicos de las empresas de SABI para Hornetsecurity.")
-    ap.add_argument("sabi", nargs="+", help="una o varias exportaciones de SABI (hoja Resultados); se admite "
-                                            "SABI_Export_*.xlsx")
+    ap = argparse.ArgumentParser(description="Datos públicos de las empresas de la muestra inicial para Hornetsecurity.")
+    ap.add_argument("excel", nargs="+", help="una o varias muestras iniciales (hoja 'Muestra inicial'); se admite muestra*.xlsx")
     ap.add_argument("-o", "--salida", help="Excel de salida (por defecto Datos_empresas_Hornetsecurity.xlsx)")
     ap.add_argument("--cache-dir", help="carpeta de caché (por defecto .cache_dominios junto a la exportación)")
     ap.add_argument("--limit", type=int, help="procesar solo las N primeras empresas (para probar)")
@@ -2099,7 +2066,7 @@ def main(argv=None):
     ap.add_argument("--dns-check", default="example.com", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
-    sabi, archivos = cargar_sabis(args.sabi)
+    empresas, archivos = cargar_excels(args.excel)
     origen = Path(archivos[0]).resolve().parent
     if not args.cache_dir:
         cands = [origen / ".cache_dominios", Path.cwd() / ".cache_dominios"]
@@ -2107,7 +2074,7 @@ def main(argv=None):
         args.cache_dir = str(found or cands[0])
         if found:
             print(f"Caché encontrada en {found}")
-    domains = list(sabi)[: args.limit] if args.limit else list(sabi)
+    domains = list(empresas)[: args.limit] if args.limit else list(empresas)
     print(f"{len(domains)} dominios a procesar")
     out = args.salida or str(origen / "Datos_empresas_Hornetsecurity.xlsx")
     cache = Cache(args.cache_dir)
@@ -2146,7 +2113,7 @@ def main(argv=None):
                                           args.web_workers, cache, args.refresh).items():
                         data[d]["web_extra"] = v
             if not args.no_crtsh:
-                print("  (crt.sh es lento y a veces falla; puedes pararlo con Ctrl+C y relanzar más tarde)")
+                print("  (crt.sh es lento y a veces falla; se puede parar con Ctrl+C y relanzar más tarde)")
                 for d, v in run_stage("crtsh", live, lambda d: collect_crtsh(d, args.crtsh_expired),
                                       args.crt_workers, cache, args.refresh).items():
                     data[d]["crtsh"] = v
@@ -2156,7 +2123,7 @@ def main(argv=None):
                     data[d]["subs"] = v
         except KeyboardInterrupt:
             print("\n\nInterrumpido. Lo recogido está en la caché: vuelve a lanzar el mismo comando para continuar.\n"
-                  "Genero el Excel con lo que hay hasta ahora...")
+                  "Se genera el Excel con lo que hay hasta ahora...")
     for d in domains:  # lo no consultado en esta ejecución se toma de la caché si existe
         for stage in STAGES:
             if stage not in data[d]:
@@ -2164,7 +2131,7 @@ def main(argv=None):
                 if c is not None:
                     data[d][stage] = c
     rows = [analyze(d, data[d]) for d in domains]
-    apply_sabi(rows, sabi)
+    aplicar_excel(rows, empresas)
     path = write_excel(out, rows)
     print_summary(rows)
     print(f"\nListo en {(time.time() - t0) / 60:.1f} min. Resultado: {path}")

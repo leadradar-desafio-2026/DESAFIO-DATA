@@ -1,0 +1,10 @@
+# Pipeline de Data y modelo. Versiones fijas: el modelo (mejoras/models/modelo_hornetsecurity.joblib) se guardó con estas
+# y con Python 3.13. Con otra versión de scikit-learn puede no cargarse.
+pandas==3.0.5
+numpy==2.5.3
+scikit-learn==1.9.1
+scipy==1.18.1
+joblib==1.6.0
+openpyxl==3.1.5
+dnspython==2.9.2
+requests==2.34.2
