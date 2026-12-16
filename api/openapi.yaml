@@ -1,0 +1,84 @@
+openapi: 3.0.3
+info:
+  title: API LeadRadar
+  version: "1.0"
+  description: Empresas sintéticas candidatas para el equipo comercial.
+servers:
+  - url: /
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    Empresa:
+      type: object
+      properties:
+        domain: {type: string}
+        name: {type: string}
+        province_code: {type: string}
+        sector: {type: string}
+        employees: {type: integer}
+        has_security_team: {type: boolean, nullable: true}
+        is_synthetic: {type: boolean}
+        mail_provider: {type: string}
+        competitor: {type: string, nullable: true}
+        segment: {type: string}
+        is_target: {type: boolean}
+        purchase_probability: {type: number}
+        recommended_plan: {type: string, nullable: true}
+        arr_potential_eur: {type: integer}
+        expected_value_eur: {type: integer}
+        top_reasons:
+          type: array
+          items: {type: string}
+        sales_tip: {type: string, nullable: true}
+security:
+  - ApiKey: []
+paths:
+  /v1/health:
+    get:
+      summary: Estado del servicio (sin clave)
+      security: []
+      responses:
+        "200":
+          description: El servicio responde
+  /v1/companies:
+    get:
+      summary: Lista de empresas, de mayor a menor valor esperado
+      responses:
+        "200":
+          description: Total y lista de empresas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Empresa"
+        "401":
+          description: Falta la clave o es incorrecta
+  /v1/companies/{domain}:
+    get:
+      summary: Ficha de una empresa
+      parameters:
+        - name: domain
+          in: path
+          required: true
+          schema: {type: string}
+          example: construcciones-verfena.example
+      responses:
+        "200":
+          description: La empresa
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Empresa"
+        "401":
+          description: Falta la clave o es incorrecta
+        "404":
+          description: Empresa no encontrada
