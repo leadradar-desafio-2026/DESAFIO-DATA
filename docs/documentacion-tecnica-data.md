@@ -243,7 +243,49 @@ Con el umbral de 0,5, el modelo marca pocas empresas (19 en la muestra) y se le 
 
 ---
 
-## 8. Decisiones del equipo
+## 8. Aplicación web (Full Stack)
+
+*Parte de Full Stack (Leonardo Delgado, Mariela Velasquez y Carlos Rodríguez), resumida a partir del README de su repositorio. Ahí están los detalles de instalación y la lista completa de rutas.*
+
+**Funcionalidad.** Una aplicación web para el comercial de Hornetsecurity. Escribe el dominio de una empresa y ve si es objetivo, su probabilidad de compra, el plan recomendado, los motivos y un consejo de venta. Un mapa de calor de España enseña, por provincia, las empresas objetivo y el valor esperado, con el top 5 de cada una. Desde ahí se puede ver el listado completo con filtros (sector, plan, probabilidad), orden y páginas.
+
+Hay login con dos roles. El **comercial** guarda empresas en *Mis leads*, les pone estado (pendiente, llamado, interesado, descartado) y notas, y exporta sus leads a CSV para Excel. La ficha avisa si otro comercial ya lleva esa empresa, para que dos personas no persigan el mismo lead. El **jefe** ve los leads de todo el equipo, estadísticas por comercial y da de alta comerciales. Está pensada también para el móvil.
+
+**Entradas y salidas.**
+- Entrada: las empresas de la API de Data (`/v1/companies`, con la clave en `X-API-Key`). Si la API no responde o no hay clave, el back usa un mock con las mismas 5.000 empresas del CSV.
+- Salida: la web, más una API propia bajo `/api` con respuestas JSON (ficha, listado, provincias, login, leads y rutas del jefe).
+- El back solo lee los datos de empresas en un archivo (`companies.service.js`). El resto de la aplicación no sabe si vienen de la API o del mock.
+
+**Arquitectura y tecnología.**
+- Front: React 19 y Vite, desplegado en Vercel. El mapa usa d3-geo y es-atlas, sin servicios de mapas externos.
+- Back: Node 22 y Express 5, desplegado en Render, con PostgreSQL para usuarios, leads y sesiones.
+- El front siempre llama a `/api` en su propia web. Vercel reenvía esas llamadas al back, así que la cookie de sesión es del mismo sitio y no hace falta abrir CORS a todo.
+- Un GitHub Action (`keep-alive.yml`) llama cada 10 minutos al back y a la API de Data para que Render no los duerma. En el plan gratis se duermen tras 15 minutos y tardan unos 50 segundos en despertar.
+
+**Ejecución.** Requiere Node 22 y un PostgreSQL. En `server/`: copiar `.env.example` a `.env`, rellenarlo, y ejecutar `npm install`, `npm run db:setup` y `npm run dev`. En `client/`: `npm install` y `npm run dev`. Las variables `DATA_API_URL` y `DATA_API_KEY` se ponen solo en el panel de Render, nunca en el repositorio. No se debe ejecutar `db:setup` contra la base de producción, porque cambia las contraseñas de la demo.
+
+**Seguridad (criterios de Ciber).**
+- Sesión en cookie `__Host-sid` con `HttpOnly`, `Secure` y `SameSite=Lax`. En la base solo se guarda el hash del identificador. Caduca a los 30 minutos sin actividad y a las 8 horas como máximo.
+- Contraseñas con bcrypt, nunca en claro.
+- Límite de login: 5 fallos cada 15 minutos por IP y por cuenta, y 100 peticiones por minuto en general.
+- Protección CSRF (solo se aceptan cambios si el `Origin` es la propia web) y roles comprobados siempre en el back.
+- Validación estricta de entradas (lo que no se espera devuelve 400), cabeceras seguras con helmet, errores sin detalles internos y CSV protegido contra inyección de fórmulas.
+- Registro de eventos de seguridad sin contraseñas, cookies, tokens ni correos.
+- `npm audit` en cada pull request, Dependabot y permisos mínimos en los GitHub Actions.
+
+**Tests y CI.** Vitest, Supertest y pg-mem (una PostgreSQL en memoria) prueban la API sin abrir puertos ni instalar una base de datos. Comprueban la forma y las reglas (orden, filtros, códigos de error) y no cifras exactas, así no se rompen cuando Data actualiza los datos. Cada pull request a `develop` o `main` pasa los tests, comprueba que el front compila y revisa las dependencias.
+
+**Decisiones tomadas.**
+- Plan B con mock: la demo no depende de que la API de Data esté despierta.
+- Una sola puerta de entrada a los datos de empresas, para cambiar de fuente tocando un único archivo.
+- Cada empresa la lleva un solo comercial.
+- Todas las pull requests a `main` las revisa Ciber.
+
+**Limitaciones.** El mock y la API deben tener los mismos datos; si Data actualiza el CSV, hay que volver a pasar el script de conversión. En el plan gratis de Render el back puede tardar en despertar si el keep-alive falla. La base de datos gratuita de Render caduca el 13 de enero.
+
+---
+
+## 9. Decisiones del equipo
 
 **Datos**
 - Solo datos sintéticos: `is_synthetic = true` y dominios `.example`. Ningún dato real (empresas, webs, correos) se sube a Git.
