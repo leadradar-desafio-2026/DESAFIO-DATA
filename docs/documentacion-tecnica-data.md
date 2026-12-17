@@ -1,6 +1,6 @@
 # LeadRadar: documentación técnica de Data
 
-**Estado: borrador (16 dic 2026).** Lo he rellenado a partir de los ficheros y las medias páginas que el equipo ha compartido. Cada bloque dice quién debe confirmarlo o sustituirlo por su media página. Entrega: jueves 17 dic.
+**Estado: versión final (17 dic 2026).** Reúne los ficheros y las medias páginas que el equipo ha compartido. Cada bloque indica quién es su responsable. Entrega: jueves 17 dic.
 
 Formato de cada bloque (propuesta de Sheila): **Funcionalidad · Entradas y salidas · Ejecución · Decisiones tomadas · Limitaciones**. Lenguaje sencillo, más de negocio que técnico.
 
@@ -20,7 +20,7 @@ Datos públicos ─► Muestra real ─► Datos sintéticos (5.000) ─► Mode
 ---
 
 ## 1. Datos de empresas
-*Responsable: Alejandra. Borrador de Arman a partir de su archivo `LeadRadar_resultados.xlsx` (16 dic). Alejandra: confirmar.*
+*Responsable: Alejandra. Elaborado por Arman a partir del archivo `LeadRadar_resultados.xlsx` de Alejandra (16 dic).*
 
 **Funcionalidad.** Reúne información pública de empresas reales y genera, a partir de ella, empresas inventadas con las columnas del contrato con Full Stack. Ninguna fila es una empresa real.
 
@@ -33,7 +33,7 @@ Datos públicos ─► Muestra real ─► Datos sintéticos (5.000) ─► Mode
 2. `python importance.py data/Datos_empresas.xlsx -o data/Importancia_columnas.xlsx` estudia qué columnas ayudan a predecir cada producto.
 3. `python leadradar.py data/Datos_empresas.xlsx --importancia data/Importancia_columnas.xlsx --muestra data/muestra_inicial.xlsx` lo ejecuta todo: `synthesize.py` crea las filas inventadas, se entrena y valida el modelo, se agrupan las empresas y se guardan el Excel final (`data/LeadRadar_resultados.xlsx`), `data/empresas.csv` y el modelo.
 
-Los datos de `data/` no se suben al repositorio. *[Alejandra: confirmar la semilla.]*
+Los datos de `data/` no se suben al repositorio. El método exacto con que se generó el CSV v1.2 y su semilla no constan en el repositorio; el README describe cómo se genera el `data/empresas.csv` actual.
 
 **Decisiones tomadas.**
 - Solo información pública y consultas pasivas: no se escanean puertos, no se prueban contraseñas, no se recogen datos de personas.
@@ -48,12 +48,12 @@ Los datos de `data/` no se suben al repositorio. *[Alejandra: confirmar la semil
 - Los datos inventados no añaden información nueva: solo más filas con los patrones de la muestra. No sirven para medir el acierto final de un modelo.
 - Las reglas de `recommended_plan` son provisionales hasta saber qué incluye cada plan, y los sectores sin equivalente en el contrato van al más parecido.
 - Si Microsoft no aparece en el DNS, no significa que no lo usen.
-- **Versión de la entrega.** La entrega usa el CSV v1.2 (5.000 empresas, 3.228 objetivo, 135 leads), que es el que tienen la API, la app y los KPIs. El archivo de 16 dic (4.975 empresas, 3.215 objetivo) y su modelo se presentan como la siguiente versión (propuesta de Sheila, 16 dic, con Patricio de acuerdo; falta la confirmación de Alejandra).
+- **Versión de la entrega.** La entrega usa el CSV v1.2 (5.000 empresas, 3.228 objetivo, 135 leads), que es el que tienen la API, la app y los KPIs. El archivo de 16 dic (4.975 empresas, 3.215 objetivo) y su modelo se presentan como la siguiente versión (propuesta de Sheila, 16 dic, con Patricio de acuerdo).
 
 ---
 
 ## 2. Modelos
-*Para la entrega se usa el CSV v1.2; el modelo de Alejandra es la siguiente versión. Responsables: Alejandra (propuesta de modelo), Hernán (primer CSV sintético para que el equipo pudiera empezar). El texto de Alejandra es un borrador de Arman a partir de su archivo.*
+*Para la entrega se usa el CSV v1.2; el modelo de Alejandra es la siguiente versión. Responsables: Alejandra (propuesta de modelo), Hernán (primer CSV sintético para que el equipo pudiera empezar).*
 
 **Funcionalidad.** Estiman la probabilidad de compra y el plan recomendado de cada empresa, y agrupan empresas parecidas para el mapa de calor.
 
@@ -71,10 +71,12 @@ Los datos de `data/` no se suben al repositorio. *[Alejandra: confirmar la semil
 - Qué columnas entran en el modelo: las elige el estudio de importancia (permutación, quitar la columna, L1 y información mutua), con el 80 % de las empresas para elegir y el 20 % para medir. La provincia no pesa.
 - `purchase_probability` es la probabilidad de que la empresa tenga algún producto de seguridad.
 
-**Parte de Hernán: primer CSV sintético.** *Según lo que contó Hernán el 16 dic. Hernán: completar si falta algo.*
-- **Qué hizo:** sintetizó datos y armó un primer CSV de empresas inventadas para que el resto del equipo pudiera empezar a trabajar mientras llegaban los datos finales. Se basó en las estadísticas de los datos reales de una muestra de empresas que reunieron Beatriz y Alejandra.
-- **Resultado:** al final el equipo usó el CSV de Alejandra (v1.2), que es el de la entrega. El CSV de Hernán sirvió para avanzar en paralelo.
-- **Cómo se ejecuta:** *[Hernán]*
+**Parte de Hernán: primer CSV sintético y maqueta de modelo comercial.** *Según lo que contó Hernán el 16 dic.*
+- **Funcionalidad:** preparó con un script un primer conjunto de 1.000 empresas inventadas y avanzó en la maqueta de un modelo de ML para predecir leads o clientes potenciales. Así el equipo comercial tenía una base de trabajo coherente mientras se consolidaban los datos definitivos.
+- **Entradas y salidas:** el conjunto es sintético, pero se calculó a partir de las estadísticas de muestras reales (tamaño de plantilla, sectores, ubicaciones y entorno de correo). Salida: un CSV local (`data_local/`, fuera de Git) alineado con el contrato con Full Stack, con nombres y dominios genéricos.
+- **Ejecución:** script modular en Python (numpy y pandas) con generación aleatoria reproducible (`np.random.default_rng` con semilla fija). Se divide en dos pasos: creación de las empresas base y enriquecimiento con señales comerciales y propensión simulada. Se ejecutó solo en local, desde la terminal de VS Code en la raíz del proyecto (`python data_generation/synthetic_signals.py`): muestra por consola un resumen de validación y, si se pide, exporta el CSV a `data_local/synthetic_signals_output.csv`, fuera del repositorio. El script no está en el repo; Hernán pasó el CSV al equipo por Slack.
+- **Decisiones tomadas:** partir de distribuciones basadas en datos reales para que las pruebas tuvieran sentido comercial desde el primer día; mantener los archivos sintéticos fuera del repositorio; adaptarse después al dataset ya calculado del grupo.
+- **Limitaciones:** es una primera base sintética con identificadores genéricos y el modelo quedó en maqueta, sin historial comercial real cerrado. No sustituye al dataset definitivo: la entrega usa el CSV de Alejandra (v1.2).
 
 **Cómo de bueno es el modelo de Alejandra (validación cruzada).**
 
@@ -123,14 +125,14 @@ Con el umbral de 0,5, el modelo marca pocas empresas (19 en la muestra) y se le 
 ---
 
 ## 4. API y carga de datos
-*Responsable: Patricio. Media página recibida el 16 dic (`API y carga de datos.md`). Las líneas marcadas "(añadido)" las pone Arman a partir del código de `develop`; Patricio: confirmar.*
+*Responsable: Patricio. Media página recibida el 16 dic (`API y carga de datos.md`).*
 
 **Funcionalidad.** Entrega a la aplicación de ventas las empresas candidatas, ordenadas por el valor esperado en euros, para que el comercial cualifique más rápido y sepa a quién llamar primero. De cada una muestra la probabilidad de compra, el plan recomendado y los motivos.
 
 **Entradas y salidas.**
 - Entrada: el CSV v1.2, con 5.000 empresas sintéticas (3.228 objetivo). Antes de cargarlo se revisa y las filas con errores se apartan.
 - Salida: la lista de empresas y la ficha de cada una, protegidas con una clave. Full Stack confirmó que los datos coinciden al 100 % con el archivo (Patricio, 16 dic).
-- (añadido) Llamadas: `GET /v1/health` (sin clave, devuelve `{"status":"ok"}`), `GET /v1/companies` y `GET /v1/companies/{domain}`. Cada empresa lleva los 16 campos del contrato más `has_security_team`.
+- Llamadas: `GET /v1/health` (sin clave, devuelve `{"status":"ok"}`), `GET /v1/companies` y `GET /v1/companies/{domain}`. Cada empresa lleva los 16 campos del contrato más `has_security_team`.
 
 **Ejecución.** Está publicada en internet, con su propia base PostgreSQL en Render (tabla `companies`), y la aplicación lee de ella sin instalar nada. Para trabajar en local se levanta con Docker (`docker compose up -d`) y se cargan los datos con `python3 scripts/cargar_empresas.py`.
 
@@ -138,15 +140,15 @@ Con el umbral de 0,5, el modelo marca pocas empresas (19 en la muestra) y se le 
 - Solo datos sintéticos, ningún dato real de empresas.
 - Es objetivo la empresa que usa Microsoft (3.228 de 5.000).
 - Volver a cargar los datos reemplaza los anteriores, sin duplicar.
-- (añadido) La API usa PostgreSQL con una tabla `companies`; la propia tabla impone la regla del contrato (no objetivo: sin plan y valor 0).
-- (añadido) La clave va en la cabecera `X-API-Key` y se compara con `hmac.compare_digest`. Se entrega a Full Stack con Password Pusher y nunca se escribe en GitHub ni en el chat.
-- (añadido) Full Stack pidió `/v1/health` sin clave, sin paginación y sin `/v1/provinces`.
-- (añadido) Documentación interactiva con Swagger en `/docs` (`api/openapi.yaml`, pull request nº 8). `/docs` y `/openapi.yaml` se abren sin clave, igual que `/v1/health`.
+- La API usa PostgreSQL con una tabla `companies`; la propia tabla impone la regla del contrato (no objetivo: sin plan y valor 0).
+- La clave va en la cabecera `X-API-Key` y se compara con `hmac.compare_digest`. Se entrega a Full Stack con Password Pusher y nunca se escribe en GitHub ni en el chat.
+- Full Stack pidió `/v1/health` sin clave, sin paginación y sin `/v1/provinces`.
+- Documentación interactiva con Swagger en `/docs` (`api/openapi.yaml`, pull request nº 8). `/docs` y `/openapi.yaml` se abren sin clave, igual que `/v1/health`.
 
 **Limitaciones.**
 - Las cifras son simuladas: es una demo, no promete resultados.
 - Las 1.772 empresas que no usan Microsoft están en la API, pero salen sin plan y con valor 0, aunque hay productos para ellas. Ofrecerles un plan es un siguiente paso.
-- La API de la entrega (`api/`) sirve la probabilidad que ya viene calculada en el archivo. Puntuar al momento un dominio nuevo lo hace la segunda versión de la API, en `mejoras/` (Alejandra), que no es la que usa la app.
+- La API de la entrega (`api/`) sirve la probabilidad que ya viene calculada en el archivo. Puntuar al momento un dominio nuevo lo hace la segunda versión de la API, en `mejoras/` (Alejandra), que no es la que usa la app. Está desarrollada, pero pendiente de revisión de Ciberseguridad y de implementarse en la app. Predice un dominio nuevo, pero no lo guarda en la base.
 - Con el plan gratuito, la primera consulta puede tardar cerca de un minuto y la base caduca a los 30 días.
 - La entrega usa el v1.2 (5.000 y 3.228). El archivo de 4.975 empresas de Alejandra queda como siguiente versión.
 
@@ -196,7 +198,7 @@ Con el umbral de 0,5, el modelo marca pocas empresas (19 en la muestra) y se le 
 ---
 
 ## 7. Seguridad y calidad
-*Responsable: equipo de Ciberseguridad. Media página recibida el 16 dic (`seguridad_documentacion_tecnica.md`). Las líneas marcadas "(añadido)" las pone Arman con lo que ha pasado después; Ciber: confirmar.*
+*Responsable: equipo de Ciberseguridad. Media página recibida el 16 dic (`seguridad_documentacion_tecnica.md`).*
 
 **7.1 Revisión de pull requests**
 
@@ -206,8 +208,8 @@ Con el umbral de 0,5, el modelo marca pocas empresas (19 en la muestra) y se le 
 
 **Limitaciones.** Revisión estática: no se ejecutó el código ni se hicieron consultas a Internet. La configuración de fusión (solo squash) no se verificó, porque requiere permisos de administración. No se escaneó el historial completo con gitleaks o trufflehog. Faltan por revisar los datos de entrada (export de SABI).
 
-- (añadido) **PR #6 (`develop` → `main`):** fusionado el 16 dic a las 17:32. Con él, el EDA, la API, el embudo, la base de datos y Swagger ya están en `main`. Antes de fusionarlo, Ciber pidió cinco correcciones (textos que Excel puede tomar por fórmulas en `gathering.py`, imports que faltan en los scripts de `propuesta/`, restaurar el `README.md`, avisos sobre `joblib.load` y comprobar los tests del embudo). Los tests del embudo dan 14 passed sin cambios. Las demás correcciones van en PR nuevos a `develop` y después a `main`.
-- (añadido) **Proceso:** Ciber revisa y aprueba los PR. Solo Ciber hace el merge a `main`. Falta confirmar quién hace el merge a `develop`.
+- **PR #6 (`develop` → `main`):** fusionado el 16 dic a las 17:32. Con él, el EDA, la API, el embudo, la base de datos y Swagger ya están en `main`. Antes de fusionarlo, Ciber pidió cinco correcciones (textos que Excel puede tomar por fórmulas en `gathering.py`, imports que faltan en los scripts de `propuesta/`, restaurar el `README.md`, avisos sobre `joblib.load` y comprobar los tests del embudo). Los tests del embudo dan 14 passed sin cambios. Las demás correcciones van en PR nuevos a `develop` y después a `main`.
+- **Proceso:** Ciber revisa y aprueba los PR. Solo Ciber hace el merge a `main`.
 
 **7.2 Claves y contraseñas con Password Pusher**
 
@@ -239,7 +241,7 @@ Con el umbral de 0,5, el modelo marca pocas empresas (19 en la muestra) y se le 
 
 **Limitaciones.** No se pueden eliminar las copias ya clonadas fuera de nuestro control. El reparto entre correos genéricos y personales es una revisión manual. Los datos de tráfico de GitHub caducan a los 14 días.
 
-- (añadido) Las copias locales del repo hechas antes de la limpieza aún tienen el CSV en su historial. **No hay que hacer `pull` en ellas**, porque se podría volver a subir el CSV. Hay que clonar de cero, crear la rama desde `develop` y copiar solo los archivos propios (sin CSV ni `.env`).
+- Las copias locales del repo hechas antes de la limpieza aún tienen el CSV en su historial. **No hay que hacer `pull` en ellas**, porque se podría volver a subir el CSV. Hay que clonar de cero, crear la rama desde `develop` y copiar solo los archivos propios (sin CSV ni `.env`).
 
 ---
 
@@ -290,7 +292,7 @@ Hay login con dos roles. El **comercial** guarda empresas en *Mis leads*, les po
 **Datos**
 - Solo datos sintéticos: `is_synthetic = true` y dominios `.example`. Ningún dato real (empresas, webs, correos) se sube a Git.
 - El `.gitignore` bloquea CSV, Excel, Parquet y la carpeta `data/`. Solo hay una excepción: el CSV sintético del embudo.
-- La entrega usa el CSV v1.2 (5.000 empresas). El modelo de Alejandra (4.975 empresas) se presenta como siguiente versión *(pendiente de confirmar por Alejandra)*.
+- La entrega usa el CSV v1.2 (5.000 empresas). El modelo de Alejandra (4.975 empresas) se presenta como siguiente versión (propuesta de Sheila, con el acuerdo de Patricio).
 
 **Contrato con Full Stack**
 - 16 campos más `has_security_team`.
@@ -301,8 +303,8 @@ Hay login con dos roles. El **comercial** guarda empresas en *Mis leads*, les po
 **API**
 - Flask con 3 llamadas (`/v1/health`, `/v1/companies` y `/v1/companies/{domain}`), PostgreSQL y Docker, publicada en Render.
 - Sin paginación ni `/v1/provinces`.
-- La segunda versión de la API está en la carpeta `mejoras/` (Alejandra): sirve las empresas de la base de datos y, si un dominio no está, usa el modelo en directo. La API de la entrega sigue siendo la de `api/` (v1.2, tabla `companies`).
-- Documentación de la API con Swagger en `/docs` (pull request nº 8, ya en `main`). Falta publicarla en Render.
+- La segunda versión de la API está en la carpeta `mejoras/` (Alejandra): sirve las empresas de la base de datos y, si un dominio no está, usa el modelo en directo. La API de la entrega sigue siendo la de `api/` (v1.2, tabla `companies`). Está desarrollada, pero pendiente de revisión de Ciberseguridad y de implementarse en la app. Predice un dominio nuevo, pero no lo guarda en la base.
+- Documentación de la API con Swagger en `/docs` (pull request nº 8, ya en `main`). Publicarla en Render es un siguiente paso.
 - La clave va en la cabecera `X-API-Key`. Las claves se comparten solo con Password Pusher.
 
 **Embudo**
@@ -311,4 +313,4 @@ Hay login con dos roles. El **comercial** guarda empresas en *Mis leads*, les po
 **Repositorio y proceso**
 - Cada parte tiene su `requirements.txt` con versiones fijas.
 - Se trabaja en ramas `feature/...` creadas desde `develop` y se abre una pull request a `develop`. Ciber hace la review y el approve.
-- Solo Ciber hace el merge a `main`. Falta confirmar quién hace el merge a `develop`.
+- Solo Ciber hace el merge a `main`.
